@@ -1,0 +1,23 @@
+idea:
+  title: Is every token its own direction in the residual stream?
+  domain: nlp
+  hypothesis: 'If a model wants to select a specific token, for example due to copying,
+    there may be a unique direction in the residual stream corresponding to that token.
+    If not, the mechanism by which copying works in the model needs to be understood.
+
+    '
+  background:
+    description: 'If a model wants to select a specific token, e.g., because of copying,
+      does that have its own direction in the residual stream? If not how does copying
+      work?
+
+      '
+  metadata:
+    author: Ari Holtzman
+    source: IdeaHub
+    source_url: https://hypogenic.ai/ideahub/idea/ecFTwWyJThovpBT70R5R
+    idea_id: is_every_token_its_own_directi_20260322_171516_64878be3
+    created_at: '2026-03-22T17:15:16.784827'
+    status: submitted
+    github_repo_name: token-direction-stream-claude
+    github_repo_url: https://github.com/Hypogenic-AI/token-direction-stream-claude
