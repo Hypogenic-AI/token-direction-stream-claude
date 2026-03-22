@@ -1,0 +1,62 @@
+{
+  "n_prompts": 1000,
+  "top1_accuracy": 0.583,
+  "top5_accuracy": 0.826,
+  "top10_accuracy": 0.873,
+  "mean_rank": 13.407,
+  "median_rank": 0.0,
+  "spearman_uniqueness_rank": {
+    "r": -0.06821420215611126,
+    "p": 0.031010550348360255
+  },
+  "spearman_uniqueness_logit": {
+    "r": -0.06838601243759283,
+    "p": 0.030588690924929492
+  },
+  "spearman_tokenid_rank": {
+    "r": 0.0175024369269582,
+    "p": 0.5803827308710426
+  },
+  "binned_results": [
+    {
+      "bin": 0,
+      "uniqueness_range": "[0.112, 0.349)",
+      "n": 200,
+      "mean_rank": 31.96,
+      "top1_acc": 0.535,
+      "mean_logit": 12.235255086421967
+    },
+    {
+      "bin": 1,
+      "uniqueness_range": "[0.349, 0.414)",
+      "n": 200,
+      "mean_rank": 16.62,
+      "top1_acc": 0.595,
+      "mean_logit": 12.406789226531982
+    },
+    {
+      "bin": 2,
+      "uniqueness_range": "[0.414, 0.479)",
+      "n": 200,
+      "mean_rank": 6.575,
+      "top1_acc": 0.54,
+      "mean_logit": 12.050668685436248
+    },
+    {
+      "bin": 3,
+      "uniqueness_range": "[0.479, 0.569)",
+      "n": 200,
+      "mean_rank": 7.38,
+      "top1_acc": 0.625,
+      "mean_logit": 12.103775060176849
+    },
+    {
+      "bin": 4,
+      "uniqueness_range": "[0.569, 0.780)",
+      "n": 200,
+      "mean_rank": 4.5,
+      "top1_acc": 0.62,
+      "mean_logit": 12.232406089305877
+    }
+  ]
+}

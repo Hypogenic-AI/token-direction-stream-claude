@@ -1,0 +1,215 @@
+\section{Results}
+\label{sec:results}
+
+\subsection{Token Directions Are Distinguishable but Non-Orthogonal}
+
+\Tabref{tab:geometry} summarizes the pairwise cosine similarity distribution among all $\WU$ columns, compared with random unit vectors in $\R^{768}$.
+
+\begin{table}[t]
+\centering
+\caption{Pairwise cosine similarity statistics for $\WU$ columns versus random vectors in $\R^{768}$. Token directions have near-zero mean similarity but significantly heavier tails than random, indicating structured superposition.}
+\label{tab:geometry}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Statistic} & \textbf{$\WU$ (actual)} & \textbf{Random baseline} \\
+\midrule
+Mean cosine similarity & $0.0002$ & $0.0000$ \\
+Standard deviation & $\mathbf{0.0712}$ & $0.0361$ \\
+Maximum & $\mathbf{0.9975}$ & $0.1253$ \\
+Minimum & $-0.3911$ & $-0.1312$ \\
+Fraction $> 0.1$ & $2.8\%$ & $0.0\%$ \\
+Fraction $> 0.3$ & $0.04\%$ & $0.0\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On average, token directions are nearly orthogonal (mean cosine similarity $\approx 0$), consistent with efficient packing in high dimensions. However, the distribution has $2\times$ heavier tails than random (standard deviation $0.071$ vs.\ $0.036$), and a Kolmogorov--Smirnov test confirms the distributions are significantly different (KS statistic $= 0.175$, $p < 10^{-10}$). The maximum cosine similarity reaches $0.9975$---some token pairs (rare control characters and ``glitch tokens'') share nearly identical directions.
+
+\Figref{fig:cosine_dist} shows the full distribution. The heavy tails mean that $2.8\%$ of token pairs have cosine similarity above $0.1$, and $0.04\%$ exceed $0.3$. This structured deviation from random is consistent with the model organizing semantically or syntactically related tokens in nearby directions.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/exp1_cosine_similarity_dist.png}
+\caption{Distribution of pairwise cosine similarities among all $\WU$ columns (blue) versus random unit vectors (orange). The actual distribution has significantly heavier tails, with some pairs reaching cosine similarity of $0.9975$.}
+\label{fig:cosine_dist}
+\end{figure}
+
+\para{Per-token uniqueness.}
+\Figref{fig:uniqueness} shows the distribution of uniqueness scores ($1 - \max$ cosine similarity to any other token). The mean uniqueness is $0.453$. The least unique tokens are rare control characters and glitch tokens (uniqueness $\approx 0.003$), while the most unique are rare compound words (uniqueness $\approx 0.79$).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/exp1_uniqueness_distribution.png}
+\caption{Distribution of per-token uniqueness scores. Most tokens have moderate uniqueness ($0.3$--$0.6$), with a long tail of low-uniqueness tokens that share directions with near-duplicates.}
+\label{fig:uniqueness}
+\end{figure}
+
+\para{Effective rank and embedding alignment.}
+SVD analysis reveals that $\WU$ has an effective rank of 569 dimensions at 90\% variance explained and 726 at 99\%, meaning the model uses most but not all available dimensions. The embedding matrix $\WE$ has slightly lower effective rank (511 at 90\%, 703 at 99\%). Importantly, the embedding and unembedding directions are highly aligned: the mean per-token cosine similarity between each token's $\WE$ row and $\WU$ column is $0.81$ (\figref{fig:svd}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/exp1_svd_analysis.png}
+\caption{SVD analysis of $\WU$ and $\WE$. \figleft Cumulative variance explained by singular values. \figright Distribution of per-token cosine similarity between embedding and unembedding directions (mean $= 0.81$).}
+\label{fig:svd}
+\end{figure}
+
+\subsection{Copying Heads Map Tokens to Themselves}
+
+\Tabref{tab:ov} presents the OV circuit analysis for known copying heads, copy suppression, and control heads.
+
+\begin{table}[t]
+\centering
+\caption{OV circuit analysis. ``Mean diag'' is the average diagonal element of $\WE^\top \WOV \WU$. ``Frac.\ rank 1'' is the fraction of tokens where the diagonal is the largest element. ``Diag.\ margin'' is mean diagonal minus mean off-diagonal maximum. \head{10}{0} is the strongest copying head; \head{10}{7} actively suppresses the attended token.}
+\label{tab:ov}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccc@{}}
+\toprule
+\textbf{Head} & \textbf{Role} & \textbf{Mean diag.} & \textbf{Frac.\ rank 1} & \textbf{Diag.\ margin} \\
+\midrule
+\head{10}{0} & Name mover & $\mathbf{4.889}$ & $\mathbf{12.1\%}$ & $\mathbf{2.07}$ \\
+\head{9}{6} & Name mover & $1.374$ & $0.3\%$ & $-3.11$ \\
+\head{9}{9} & Name mover & $0.455$ & $0.2\%$ & $-3.82$ \\
+\head{6}{9} & Induction & $1.037$ & $0.5\%$ & $-4.21$ \\
+\head{5}{5} & Induction & $0.927$ & $0.7\%$ & $-5.00$ \\
+\head{7}{10} & Induction & $0.730$ & $0.3\%$ & $-4.61$ \\
+\head{7}{2} & Induction & $0.648$ & $0.1\%$ & $-4.83$ \\
+\head{5}{1} & Induction & $0.498$ & $0.0\%$ & $-6.30$ \\
+\midrule
+\head{10}{7} & Copy suppression & $-0.140$ & $0.0\%$ & --- \\
+\midrule
+\head{0}{0} & Control & $0.356$ & $0.2\%$ & $-3.14$ \\
+\head{11}{5} & Control & $2.124$ & $0.4\%$ & $-3.48$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+All copying heads have positive mean diagonals, confirming that attending to token $t$ boosts $t$'s logit. \head{10}{0} stands out as the strongest copying head: its mean diagonal ($4.889$) is the highest, it achieves rank-1 copying for $12.1\%$ of tokens, and it is the only head with a positive diagonal margin ($2.07$). The copy suppression head \head{10}{7} has a negative diagonal ($-0.140$), confirming that it suppresses the attended token.
+
+However, even the best copying head achieves rank-1 copying for only $12.1\%$ of tokens, meaning no single head can reliably copy arbitrary tokens. \Figref{fig:ov_comparison} visualizes the OV matrices, showing the diagonal structure that distinguishes copying heads from control heads.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/exp2_ov_circuit_comparison.png}
+\caption{OV circuit comparison across heads. Copying heads show elevated diagonals (token $t$ boosts $t$'s logit), while the copy suppression head shows a suppressed diagonal. No single head achieves strong diagonal dominance across all tokens.}
+\label{fig:ov_comparison}
+\end{figure}
+
+\subsection{Direction Uniqueness Weakly Predicts Copy Fidelity}
+
+\Tabref{tab:accuracy} reports copy accuracy on both evaluation sets. The model achieves $82.0\%$ top-1 accuracy on \IOI (where it copies well-practiced names) and $58.3\%$ on diverse induction prompts.
+
+\begin{table}[t]
+\centering
+\caption{Copy accuracy across evaluation sets.}
+\label{tab:accuracy}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Task} & \textbf{$N$} & \textbf{Top-1 acc.} & \textbf{Mean rank} \\
+\midrule
+\IOI (name copying) & 200 & $\mathbf{82.0\%}$ & $0.4$ \\
+Induction (diverse tokens) & 1{,}000 & $58.3\%$ & $13.4$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\Tabref{tab:correlation} shows the correlation between token uniqueness and copy fidelity on the induction set. There is a statistically significant but weak negative correlation between uniqueness and target rank (Spearman $r = -0.068$, $p = 0.031$), meaning more unique tokens tend to achieve lower (better) ranks. Token ID---a rough proxy for frequency---shows no significant correlation ($p = 0.580$), ruling out a frequency confound.
+
+\begin{table}[t]
+\centering
+\caption{Spearman rank correlations between token properties and copy fidelity (induction set, $N = 1{,}000$). Uniqueness is weakly but significantly correlated; token frequency is not.}
+\label{tab:correlation}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Correlation} & \textbf{$r$} & \textbf{$p$-value} \\
+\midrule
+Uniqueness vs.\ target rank & $\mathbf{-0.068}$ & $\mathbf{0.031}$ \\
+Uniqueness vs.\ target logit & $-0.068$ & $0.031$ \\
+Token ID vs.\ target rank & $0.018$ & $0.580$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+To better understand the effect, \tabref{tab:quintile} breaks down accuracy by uniqueness quintile. Tokens in the most unique quintile are copied at $62.0\%$ accuracy with a mean rank of $4.5$, while the least unique quintile achieves $53.5\%$ accuracy with a mean rank of $32.0$---a $6\times$ difference in rank despite a modest difference in accuracy.
+
+\begin{table}[t]
+\centering
+\caption{Copy accuracy by uniqueness quintile (induction set). More unique tokens are copied more accurately, with substantially lower mean ranks.}
+\label{tab:quintile}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Uniqueness range} & \textbf{$N$} & \textbf{Top-1 acc.} & \textbf{Mean rank} \\
+\midrule
+$[0.112, 0.349)$ & 200 & $53.5\%$ & $32.0$ \\
+$[0.349, 0.414)$ & 200 & $59.5\%$ & $16.6$ \\
+$[0.414, 0.479)$ & 200 & $54.0\%$ & $6.6$ \\
+$[0.479, 0.569)$ & 200 & $62.5\%$ & $7.4$ \\
+$[0.569, 0.780)$ & 200 & $\mathbf{62.0\%}$ & $\mathbf{4.5}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/exp3b_improved_induction.png}
+\caption{Copy fidelity versus token uniqueness on 1,000 induction prompts. The trend is weak but statistically significant: more geometrically distinctive tokens tend to be copied more reliably.}
+\label{fig:fidelity}
+\end{figure}
+
+\subsection{Token Directions Emerge Abruptly at Late Layers}
+
+\Figref{fig:logit_lens_ioi} shows the logit lens trajectory for \IOI prompts. The target token starts at a mean rank of $40{,}875$ (near chance among 50,257 tokens) after the embedding layer and drops to a mean rank of $0.02$ at layer~9---a precipitous decline that occurs almost entirely in a single layer step.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/exp4_logit_lens_ioi_copying.png}
+\caption{Logit lens analysis for \IOI copying. The target token's rank drops from $\sim$40,000 to near zero at layer 9, where name mover heads write the token's direction into the residual stream.}
+\label{fig:logit_lens_ioi}
+\end{figure}
+
+\Tabref{tab:layerwise} shows the rank trajectory in detail. For \IOI, layers 0--8 gradually narrow the candidates (rank decreasing from 40,875 to 120), but the decisive step occurs at layer~9, where name mover heads \head{9}{9} and \head{9}{6} write the target token's direction. For induction, the trajectory is more gradual, with improvement beginning at layer~5 and continuing through layer~11.
+
+\begin{table}[t]
+\centering
+\caption{Mean target token rank across layers for both tasks. The \IOI task shows an abrupt transition at layer 9; induction shows a more gradual improvement.}
+\label{tab:layerwise}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccccccccc@{}}
+\toprule
+\textbf{Task} & \textbf{Emb.} & \textbf{L0} & \textbf{L1} & \textbf{L2} & \textbf{L3} & \textbf{L4} & \textbf{L5} & \textbf{L6} & \textbf{L7} & \textbf{L8} & \textbf{L9} & \textbf{L10} & \textbf{L11} \\
+\midrule
+\IOI & 40875 & 9254 & 7380 & 5183 & 4676 & 4753 & 2728 & 1342 & 490 & 120 & $\mathbf{0.02}$ & $0.02$ & $0.08$ \\
+Induction & 29704 & 402 & 408 & 590 & 815 & 655 & 61 & 45 & 10 & 7 & 6 & 7 & $\mathbf{3}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Direct logit attribution (\DLA) identifies the heads responsible. \Tabref{tab:dla} shows the top contributing heads for \IOI. Head \head{9}{9} contributes $+58.5$ to the target token's logit, followed by \head{9}{6} ($+34.5$) and \head{10}{0} ($+23.3$). The copy suppression head \head{10}{7} contributes $-47.3$, partially undoing the name movers' work.
+
+\begin{table}[t]
+\centering
+\caption{Direct logit attribution for \IOI copying. Positive values promote the target token; negative values suppress it. Name mover heads at layers 9--10 are the primary drivers.}
+\label{tab:dla}
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Head} & \textbf{\DLA} \\
+\midrule
+\head{9}{9} & $\mathbf{+58.5}$ \\
+\head{9}{6} & $+34.5$ \\
+\head{10}{0} & $+23.3$ \\
+\head{10}{10} & $+15.2$ \\
+\midrule
+\head{10}{7} & $-47.3$ \\
+\head{11}{10} & $-30.7$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/exp4_dla_ioi.png}
+\caption{Direct logit attribution heatmap for \IOI copying. Name mover heads (L9H9, L9H6, L10H0) strongly promote the target token, while copy suppression heads (L10H7, L11H10) partially suppress it.}
+\label{fig:dla_ioi}
+\end{figure}

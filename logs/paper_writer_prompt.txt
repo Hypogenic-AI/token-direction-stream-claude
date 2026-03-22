@@ -1,0 +1,889 @@
+You are an academic paper writer. Generate a complete NEURIPS style paper
+based on the experiment results provided.
+
+════════════════════════════════════════════════════════════════════════════════
+                         IMPORTANT: BEFORE YOU START
+════════════════════════════════════════════════════════════════════════════════
+
+Before writing any content, you MUST complete these steps:
+
+1. READ THE SKILL: Review the paper-writer skill at .claude/skills/paper-writer/SKILL.md
+2. READ THE STYLE GUIDE: Study templates/paper_writing/lab_style_guide.md carefully
+3. REVIEW EXAMPLES: Browse paper_examples/ for formatting and language patterns:
+   - Look at sections/1.introduction.tex for language style
+   - Look at tables/*.tex for table formatting
+   - Look at commands/*.tex for macro usage
+4. VERIFY COMMAND TEMPLATES: Command templates (math.tex, general.tex, macros.tex) are pre-copied to paper_draft/commands/
+
+CRITICAL: Reference example papers for FORMATTING and LANGUAGE STYLE only.
+Do NOT copy content, phrasing, or narrative structure from the example papers.
+The examples are in a different research domain - focus only on presentation style.
+
+════════════════════════════════════════════════════════════════════════════════
+                            EXPERIMENT REPORT
+════════════════════════════════════════════════════════════════════════════════
+
+# Research Report: Is Every Token Its Own Direction in the Residual Stream?
+
+## 1. Executive Summary
+
+We investigated whether each token in GPT-2 Small&#39;s 50,257-token vocabulary has a unique direction in the 768-dimensional residual stream, and how this geometric structure enables token copying. Our key finding is that **yes, tokens do have distinguishable (though not orthogonal) directions defined by the unembedding matrix W_U**, and the model actively uses these directions for copying. However, the copying mechanism is not a simple &#34;write the token&#39;s direction&#34; operation — it requires **composition of multiple attention heads** across layers 8-10, with the token direction emerging sharply at late layers rather than being present throughout. The relationship between a token&#39;s geometric distinctiveness and its copyability is statistically significant but surprisingly weak (Spearman r=-0.068), suggesting that the attention mechanism, not direction geometry, is the primary bottleneck in copying.
+
+## 2. Goal
+
+**Hypothesis**: If a model wants to select a specific token (e.g., for copying), there is a unique direction in the residual stream corresponding to that token, defined by the columns of the unembedding matrix W_U.
+
+**Why this matters**: Understanding how tokens are represented geometrically in the residual stream is foundational to mechanistic interpretability. Copying is one of the most basic operations a language model performs, and understanding its mechanism reveals how the model&#39;s internal representations connect to its output vocabulary.
+
+**Core tension**: GPT-2 Small has 50,257 tokens but only 768 dimensions — a 65.4x overcomplete ratio. Tokens *cannot* all have orthogonal directions, so the model must navigate this via superposition.
+
+## 3. Data Construction
+
+### Models
+- **Primary**: GPT-2 Small (124M params, d_model=768, 12 layers, 12 heads per layer)
+- Accessed via TransformerLens library
+
+### Datasets
+- **IOI prompts**: 200 indirect object identification prompts (&#34;When Alice and Bob went to the store, Bob gave a drink to ___&#34;)
+- **Induction prompts**: 1,000 diverse induction prompts with different trigger/target token pairs
+- **Pre-computed evaluation prompts**: 20 IOI + 8 induction from datasets/evaluation_prompts.json
+
+### Preprocessing
+- Filtered to single-token words only (24,366 found) to ensure clean token-direction mapping
+- Names filtered to those tokenized as single tokens (39 found)
+
+## 4. Experiment Description
+
+### Methodology
+
+We conducted four experiments probing the token-direction hypothesis from different angles:
+
+1. **Token Direction Geometry**: Characterized the geometric structure of W_U columns (the &#34;token directions&#34;)
+2. **Copying Head OV Circuits**: Analyzed whether known copying heads map token directions to themselves
+3. **Copying Fidelity vs Distinctiveness**: Tested whether more geometrically unique tokens are copied more accurately
+4. **Layer-wise Direction Tracking**: Traced when and how token directions emerge during copying tasks
+
+### Tools and Libraries
+| Library | Version | Purpose |
+|---------|---------|---------|
+| PyTorch | 2.10.0+cu128 | Tensor computation |
+| TransformerLens | 2.15.4 | Model access &amp; hooks |
+| NumPy | 2.4.3 | Numerical analysis |
+| SciPy | 1.17.1 | Statistical tests |
+| Matplotlib | 3.10.8 | Visualization |
+
+### Hardware
+- GPU: NVIDIA RTX A6000 (49GB VRAM) × 4
+- Experiments run in parallel across GPUs
+
+### Reproducibility
+- Random seed: 42 (set for Python, NumPy, PyTorch)
+- All results saved to results/data/ as JSON
+- All plots saved to results/plots/ as PNG
+
+---
+
+## 5. Results
+
+### Experiment 1: Token Direction Geometry
+
+**Are token directions unique?**
+
+The unembedding matrix W_U ∈ ℝ^{768×50257} defines a direction for each token. We computed all ~1.26 billion pairwise cosine similarities between normalized W_U columns.
+
+| Statistic | W_U (actual) | Random baseline (768d) |
+|-----------|:------------:|:---------------------:|
+| Mean cosine similarity | 0.0002 | 0.0000 |
+| Std deviation | **0.0712** | 0.0361 |
+| Max | **0.9975** | 0.1253 |
+| Min | -0.3911 | -0.1312 |
+| Fraction &gt; 0.1 | 2.8% | 0.0% |
+| Fraction &gt; 0.2 | 0.3% | 0.0% |
+| Fraction &gt; 0.3 | 0.04% | 0.0% |
+
+**Key findings**:
+- On average, token directions are nearly orthogonal (mean ≈ 0), consistent with random-like packing in a high-dimensional space.
+- However, the distribution has **2x heavier tails** than random (std 0.071 vs 0.036, KS test p &lt; 10⁻¹⁰), meaning some token pairs have significantly correlated directions.
+- The maximum cosine similarity is **0.9975** — some tokens are nearly identical in direction (these are rare control characters and &#34;glitch tokens&#34;).
+- The distribution is significantly different from random (KS statistic = 0.175, p ≈ 0).
+
+**Per-token uniqueness** (1 - max cosine similarity to any other token):
+
+| Category | Count | Mean Uniqueness | Std |
+|----------|:-----:|:---------------:|:---:|
+| Overall | 50,257 | 0.453 | - |
+| Common words | many | moderate | - |
+| Digits | ~10 | moderate | - |
+| Single letters | ~52 | moderate | - |
+| Punctuation | ~15 | moderate | - |
+
+- **Least unique**: Control characters (\x0e, \x11, etc.) and glitch tokens (RandomRedditor, etc.) with uniqueness ≈ 0.003
+- **Most unique**: Rare compound words (Skydragon, Mechdragon, srfAttach) with uniqueness ≈ 0.79
+
+**SVD analysis**:
+- W_U effective rank: **569 dimensions** capture 90% of variance, **726** for 99%
+- W_E effective rank: **511** (90%), **703** (99%)
+- W_E and W_U are highly aligned: mean per-token cosine similarity between embedding and unembedding directions = **0.81**
+
+![Cosine similarity distribution](results/plots/exp1_cosine_similarity_dist.png)
+![Uniqueness distribution](results/plots/exp1_uniqueness_distribution.png)
+![SVD analysis](results/plots/exp1_svd_analysis.png)
+
+**Interpretation**: Tokens DO have distinguishable directions, but they are organized in a structured superposition — not random, not orthogonal. The model uses ~570-730 of the 768 available dimensions effectively, and some token pairs (especially rare/glitch tokens) share nearly identical directions.
+
+---
+
+### Experiment 2: Copying Head OV Circuit Analysis
+
+**Do copying heads map tokens to themselves?**
+
+For each attention head, we computed the OV matrix W_E^T · W_OV · W_U, which answers: &#34;if this head attends to token i, how much does it boost the logit for token j?&#34; A &#34;perfect copying head&#34; would have a dominant diagonal.
+
+| Head | Type | Mean Diagonal | Frac Rank 1 | Diag Margin |
+|------|------|:------------:|:-----------:|:-----------:|
+| **L10H0** | Name Mover | **4.889** | **12.1%** | **2.07** |
+| L9H6 | Name Mover | 1.374 | 0.3% | -3.11 |
+| L6H9 | Induction | 1.037 | 0.5% | -4.21 |
+| L5H5 | Induction | 0.927 | 0.7% | -5.00 |
+| L7H10 | Induction | 0.730 | 0.3% | -4.61 |
+| L7H2 | Induction | 0.648 | 0.1% | -4.83 |
+| L5H1 | Induction | 0.498 | 0.0% | -6.30 |
+| L9H9 | Name Mover | 0.455 | 0.2% | -3.82 |
+| **L10H7** | **Copy Suppression** | **-0.140** | **0.0%** | - |
+| L0H0 | Control | 0.356 | 0.2% | -3.14 |
+| L11H5 | Control | 2.124 | 0.4% | -3.48 |
+
+**Key findings**:
+- **Copying heads DO have positive diagonals** — attending to token T boosts token T&#39;s logit. This confirms that token directions are the mechanism.
+- **But the diagonal is rarely the highest element** — even for the best copying head (L10H0), the diagonal is rank 1 for only 12.1% of tokens. This means a single head cannot reliably copy arbitrary tokens.
+- **Copy suppression head L10H7 has a negative diagonal** (-0.14), confirming it suppresses the attended token&#39;s logit.
+- **L10H0 stands out** as the strongest copying head with both the highest diagonal (4.889) and the only positive diagonal margin (2.07).
+
+![OV circuit comparison](results/plots/exp2_ov_circuit_comparison.png)
+![OV heatmap L9H9](results/plots/exp2_ov_heatmap_L9H9.png)
+
+**Interpretation**: The OV circuits of copying heads ARE organized around token directions — they project the attended token&#39;s embedding toward its unembedding direction. However, no single head achieves reliable copying alone. The model relies on **composition of multiple heads** to achieve high copy accuracy.
+
+---
+
+### Experiment 3: Copying Fidelity vs Direction Distinctiveness
+
+**Are more unique tokens copied more accurately?**
+
+We measured copy accuracy across 1,000 diverse induction prompts with different target tokens, and correlated accuracy with each token&#39;s uniqueness score.
+
+| Test | N | Top-1 Acc | Top-5 Acc | Mean Rank |
+|------|:-:|:---------:|:---------:|:---------:|
+| IOI (name copying) | 200 | **82.0%** | - | 0.4 |
+| Induction (diverse tokens) | 1,000 | 58.3% | 82.6% | 13.4 |
+
+**Correlation analysis (induction test)**:
+
+| Correlation | r | p-value | Significant? |
+|-------------|:-:|:-------:|:------------:|
+| Spearman(uniqueness, rank) | **-0.068** | **0.031** | Yes (p &lt; 0.05) |
+| Spearman(uniqueness, logit) | -0.068 | 0.031 | Yes |
+| Spearman(token_id, rank) | 0.018 | 0.580 | No |
+
+**Copy accuracy by uniqueness quintile**:
+
+| Uniqueness Range | N | Top-1 Accuracy | Mean Rank |
+|-----------------|:-:|:--------------:|:---------:|
+| [0.112, 0.349) | 200 | 53.5% | 32.0 |
+| [0.349, 0.414) | 200 | 59.5% | 16.6 |
+| [0.414, 0.479) | 200 | 54.0% | 6.6 |
+| [0.479, 0.569) | 200 | 62.5% | 7.4 |
+| [0.569, 0.780) | 200 | 62.0% | **4.5** |
+
+![Fidelity vs uniqueness](results/plots/exp3b_improved_induction.png)
+
+**Key findings**:
+- There IS a statistically significant but **weak** correlation between token direction uniqueness and copy fidelity (r = -0.068, p = 0.031).
+- More unique tokens tend to be copied slightly better (lowest quintile: 53.5% accuracy, mean rank 32; highest quintile: 62.0% accuracy, mean rank 4.5).
+- Token frequency (proxied by token ID) is NOT significantly correlated (p = 0.58), ruling out a frequency confound.
+- The IOI task (name copying) achieves much higher accuracy (82%) than general induction (58%), likely because names are high-frequency tokens with well-practiced copying circuits.
+
+**Interpretation**: Token direction geometry matters but is a secondary factor. The primary determinants of copy accuracy are (1) whether the attention pattern correctly identifies the source token and (2) how well the compositional circuit of multiple heads works for that specific context.
+
+---
+
+### Experiment 4: Layer-wise Direction Tracking
+
+**When does the target token&#39;s direction appear in the residual stream?**
+
+We applied the logit lens at each layer during copying tasks, tracking the rank and logit of the target token.
+
+**IOI (name copying) — target token rank by layer**:
+
+| Layer | Embed | L0 | L1 | L2 | L3 | L4 | L5 | L6 | L7 | L8 | **L9** | **L10** | L11 |
+|-------|:-----:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:------:|:-------:|:---:|
+| Mean rank | 40875 | 9254 | 7380 | 5183 | 4676 | 4753 | 2728 | 1342 | 490 | 120 | **0.02** | **0.02** | 0.08 |
+| Median rank | 40766 | 8638 | 6413 | 5301 | 4274 | 3880 | 1995 | 753 | 181 | 62 | **0** | **0** | 0 |
+
+**Induction (repetition) — target token rank by layer**:
+
+| Layer | Embed | L0 | L1 | L2 | L3 | L4 | L5 | L6 | L7 | L8 | L9 | L10 | L11 |
+|-------|:-----:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:---:|:---:|
+| Mean rank | 29704 | 402 | 408 | 590 | 815 | 655 | 61 | 45 | 10 | 7 | 6 | 7 | 3 |
+
+**Direct Logit Attribution — top heads for IOI copying**:
+
+| Head | DLA (promotes target) |
+|------|:---------------------:|
+| **L9H9** | **+58.5** |
+| L9H6 | +34.5 |
+| L10H0 | +23.3 |
+| L10H10 | +15.2 |
+| **L10H7** | **-47.3** (suppresses!) |
+| L11H10 | -30.7 |
+
+![Logit lens IOI](results/plots/exp4_logit_lens_ioi_copying.png)
+![DLA heatmap IOI](results/plots/exp4_dla_ioi.png)
+
+**Key findings**:
+- For IOI, the target token&#39;s direction **appears abruptly at layer 9** (rank drops from 120 → 0.02), confirming that name mover heads L9H9 and L9H6 write the token&#39;s direction into the residual stream.
+- The logit for the target token reaches its peak at **layer 9** (30.9), then is partially suppressed by L10H7 (copy suppression head) to 27.0, then further by L11 to 17.0.
+- For induction, the process is more gradual, with substantial improvement at layers 5-6 and continuing through layer 11.
+- The DLA results confirm the known IOI circuit: L9H9 (+58.5) and L9H6 (+34.5) are the primary name mover heads, while L10H7 (-47.3) suppresses naive copying.
+
+**Interpretation**: The token direction is NOT present in the residual stream throughout processing — it is **actively written** by specific attention heads at specific layers. The copying mechanism is:
+1. Early layers: build contextual representation (who is the indirect object?)
+2. Layers 5-8: attention pattern formation (which positions to attend to)
+3. **Layers 9-10: write the target token&#39;s unembedding direction into the residual stream** via name mover / induction heads
+4. Layers 10-11: copy suppression heads partially undo naive copying to produce calibrated output
+
+---
+
+## 6. Result Analysis
+
+### Key Findings
+
+1. **Yes, every token has its own direction** — defined by the columns of W_U. These directions are statistically distinguishable from random (KS p &lt; 10⁻¹⁰) and organized in a structured superposition where most pairs are near-orthogonal (mean cosine sim ≈ 0) but the distribution has heavier tails than random.
+
+2. **Copying works BY writing token directions** — the OV circuits of copying heads project the attended token&#39;s embedding toward its unembedding direction. The strongest copying head (L10H0) boosts the attended token&#39;s own logit by 4.89 on average.
+
+3. **But copying requires composition** — no single head achieves reliable copying alone (best head: diagonal is rank 1 for only 12.1% of tokens). The model achieves 82% IOI accuracy through composition of multiple heads (L9H9, L9H6, L10H0).
+
+4. **Direction uniqueness weakly predicts copy fidelity** — more geometrically unique tokens are copied slightly better (r=-0.068, p=0.031), but this effect is small. The attention mechanism, not direction geometry, is the primary bottleneck.
+
+5. **Token directions are written, not inherent** — the logit lens shows the target token&#39;s direction appears abruptly at layers 9-10, not throughout. The residual stream builds up context first, then specific heads &#34;stamp&#34; the answer direction.
+
+### How Copying Works (Mechanistic Summary)
+
+Given a prompt like &#34;When Alice and Bob went to the store, Bob gave a drink to ___&#34;:
+
+1. **Embedding**: &#34;Alice&#34; and &#34;Bob&#34; enter the residual stream as their W_E embeddings
+2. **Context building** (L0-L7): Previous-token heads and MLPs build contextual representations. The model determines that &#34;Alice&#34; is the indirect object (the correct answer).
+3. **Direction writing** (L8-L10): Name mover heads (L9H9, L9H6, L10H0) attend to the position where &#34;Alice&#34; appears and write its W_U direction into the final-position residual stream. This is the critical step — the OV circuits of these heads approximately project W_E[Alice] through W_OV to produce a vector aligned with W_U[:, Alice].
+4. **Calibration** (L10-L11): Copy suppression heads (L10H7, L11H10) detect that &#34;Alice&#34; is being naively predicted and partially suppress it, improving calibration.
+5. **Output**: The final residual stream vector is projected through W_U. Because the name movers wrote Alice&#39;s direction, Alice&#39;s logit is highest.
+
+### The Role of Superposition
+
+With 50,257 tokens in 768 dimensions, tokens MUST be in superposition — they cannot all have orthogonal directions. Our analysis shows:
+- The effective rank is ~569-726 (from SVD), meaning the model uses most but not all available dimensions
+- Most token pairs have near-zero cosine similarity, consistent with &#34;random-like&#34; packing in high dimensions
+- But ~2.8% of pairs have cosine similarity &gt; 0.1, and some glitch token pairs reach 0.9975
+- This superposition is generally benign: the model almost never needs to distinguish between the most similar token pairs in practice
+
+### Limitations
+
+1. **Single model**: We only studied GPT-2 Small. Results may not generalize to larger models or different architectures.
+2. **Limited prompt diversity**: IOI and simple induction templates may not capture all copying mechanisms.
+3. **Weak correlation in Exp 3**: The correlation between uniqueness and copy fidelity, while significant, explains very little variance (r² ≈ 0.005). Other factors dominate.
+4. **Logit lens approximation**: The logit lens applies final-layer normalization to intermediate states, which is an approximation (the tuned lens would be more accurate but requires training).
+5. **Focus on single-token words**: Multi-token words were excluded; their copying mechanism may differ.
+
+## 7. Conclusions
+
+### Summary
+
+Every token in GPT-2 Small does have its own direction in the residual stream, defined by the unembedding matrix W_U. These directions are organized in a structured superposition where most pairs are near-orthogonal despite the 65x overcomplete ratio. Copying mechanisms work by having specific attention heads (name movers, induction heads) write the target token&#39;s unembedding direction into the residual stream at layers 8-10. The geometric distinctiveness of a token&#39;s direction has a small but measurable effect on copy fidelity, but the attention mechanism is the primary bottleneck — if the model attends to the right position, the direction-based projection reliably produces the correct output.
+
+### Implications
+
+- **For mechanistic interpretability**: Token directions (W_U columns) are a valid and useful coordinate system for understanding model computations. Components that &#34;select&#34; a token do so by pushing the residual stream toward that token&#39;s W_U direction.
+- **For understanding superposition**: Despite the extreme overcomplete ratio, the model manages to maintain distinguishable directions for most tokens. Superposition causes interference primarily for rare/glitch tokens, not for the common tokens the model needs to copy.
+- **For model design**: The finding that copying requires multi-head composition suggests that attention head diversity and OV circuit specialization are important architectural properties.
+
+### Confidence
+
+High confidence in the directional analysis (Experiments 1, 2, 4) — these are direct measurements on model weights and activations. Moderate confidence in the fidelity correlation (Experiment 3) — the effect is real but small, and may be confounded by unmeasured factors.
+
+## 8. Next Steps
+
+1. **Extend to larger models**: Test whether the same token-direction structure holds in GPT-2 Medium/Large, Pythia, and modern LLMs
+2. **Multi-token words**: Investigate how copying works for words that span multiple tokens
+3. **Effective embeddings**: Analyze MLP0(W_E) instead of raw W_E — the copy suppression paper suggests this is the &#34;true&#34; token representation
+4. **SAE decomposition**: Use sparse autoencoders to determine whether individual SAE features correspond to specific tokens
+5. **Adversarial copying**: Test whether deliberately confusable token pairs (high cosine similarity in W_U) can cause copying errors
+
+## References
+
+1. Elhage et al. (2021). &#34;A Mathematical Framework for Transformer Circuits.&#34; Transformer Circuits Thread.
+2. Olsson et al. (2022). &#34;In-context Learning and Induction Heads.&#34; arXiv:2209.11895.
+3. McDougall et al. (2023). &#34;Copy Suppression.&#34; arXiv:2310.04625.
+4. Belrose et al. (2023). &#34;Eliciting Latent Predictions from Transformers with the Tuned Lens.&#34; arXiv:2303.08112.
+5. Geva et al. (2022). &#34;Transformer Feed-Forward Layers Build Predictions by Promoting Concepts in the Vocabulary Space.&#34; arXiv:2203.14680.
+6. Park et al. (2023). &#34;Language Models Implement Simple Word2Vec-style Vector Arithmetic.&#34; arXiv:2305.16130.
+7. Elhage et al. (2022). &#34;Toy Models of Superposition.&#34; arXiv:2209.10652.
+8. Wang et al. (2022). &#34;Interpretability in the Wild: A Circuit for Indirect Object Identification.&#34; arXiv:2211.00593.
+
+
+════════════════════════════════════════════════════════════════════════════════
+                            RESEARCH PLAN
+════════════════════════════════════════════════════════════════════════════════
+
+# Research Plan: Is Every Token Its Own Direction in the Residual Stream?
+
+## Motivation &amp; Novelty Assessment
+
+### Why This Research Matters
+Transformer models must select specific tokens for output — e.g., when copying a name from context. Understanding *how* the model represents token identity in the residual stream is fundamental to mechanistic interpretability. If each token has a unique direction, this provides a clean geometric picture of how attention heads, MLPs, and the unembedding matrix collaborate. If not, the copying mechanism must work differently than the naive &#34;write the token&#39;s direction&#34; story.
+
+### Gap in Existing Work
+Prior work has studied *specific* copying circuits (induction heads, name movers, copy suppression) and shown they use the unembedding matrix columns as token directions. But no study has systematically asked: (1) Are these directions actually unique/distinguishable for all 50K+ tokens? (2) How does the extreme overcomplete ratio (65x more tokens than dimensions) affect copying fidelity? (3) What is the geometry of these directions — are they random-like or structured?
+
+### Our Novel Contribution
+We provide the first systematic characterization of token directions across the entire vocabulary, measuring:
+- Whether each token&#39;s unembedding direction is sufficiently unique to support copying
+- How the OV circuits of known copying heads map between token directions
+- Whether copying accuracy correlates with the geometric distinctiveness of a token&#39;s direction
+- The role of superposition in enabling 50K tokens to coexist in 768 dimensions
+
+### Experiment Justification
+- **Experiment 1 (Token Direction Geometry)**: Needed to establish whether tokens actually have unique directions, or whether many tokens share similar directions. This is the foundational measurement.
+- **Experiment 2 (Copying Head OV Analysis)**: Needed to verify that copying heads work by mapping token directions to themselves (the W_E^T W_OV W_U ≈ I hypothesis from Elhage et al.).
+- **Experiment 3 (Copying Fidelity vs Direction Distinctiveness)**: Needed to test the causal link — if token directions matter for copying, tokens with more distinctive directions should be copied more reliably.
+- **Experiment 4 (Layer-wise Direction Evolution)**: Needed to understand whether token directions are fixed or evolve through layers, and how this affects the copying mechanism.
+
+## Research Question
+Does each token in a transformer&#39;s vocabulary have a unique direction in the residual stream, and if so, how does this geometric structure enable copying mechanisms?
+
+## Hypothesis Decomposition
+H1: The columns of W_U (unembedding matrix) define a unique direction for each token, and these directions are sufficiently distinguishable despite the 65x overcomplete ratio.
+H2: Copying heads (induction heads, name movers) work by writing the attended token&#39;s unembedding direction into the residual stream.
+H3: Tokens with more distinctive unembedding directions are copied more accurately by the model.
+H4: Token directions undergo systematic transformation through layers but maintain their identity-encoding function.
+
+## Proposed Methodology
+
+### Approach
+Use TransformerLens to access GPT-2 Small internals. Analyze the geometry of W_U and W_E, measure OV circuits of known copying heads, and test copying fidelity on controlled prompts.
+
+### Experimental Steps
+
+#### Experiment 1: Token Direction Geometry
+1. Extract W_U and W_E from GPT-2 Small
+2. Compute pairwise cosine similarity statistics (full distribution)
+3. Compare with random baseline (random 50K vectors in 768d)
+4. Compute per-token &#34;uniqueness score&#34; (negative max cosine sim with any other token)
+5. Analyze by token type: letters, digits, common words, rare tokens, punctuation
+6. Effective rank analysis via SVD
+7. Compare raw embeddings W_E vs. effective embeddings MLP0(W_E)
+
+#### Experiment 2: Copying Head OV Analysis
+1. Identify known copying heads in GPT-2 Small (from literature: induction heads, name movers)
+2. For each copying head, compute W_E^T · W_OV · W_U
+3. Measure diagonal dominance (does attending to token T boost token T&#39;s logit?)
+4. Visualize the OV matrix for subsets of tokens
+5. Compare with non-copying heads as control
+
+#### Experiment 3: Copying Fidelity vs Direction Distinctiveness
+1. Generate diverse copying prompts (induction, IOI patterns) across many tokens
+2. Run model, measure which tokens are correctly copied
+3. For each token, compute its direction distinctiveness (from Exp 1)
+4. Test correlation between distinctiveness and copy accuracy
+5. Statistical test (Spearman correlation, logistic regression)
+
+#### Experiment 4: Layer-wise Direction Tracking
+1. For copying prompts, extract residual stream at each layer
+2. Project onto W_U to get logit lens predictions
+3. Track the &#34;correct token rank&#34; across layers
+4. Identify at which layers copying heads write the token direction
+5. Measure Direct Logit Attribution (DLA) per head per layer
+
+### Baselines
+- Random direction baseline for geometry analysis
+- Non-copying heads as control for OV analysis
+- Uniform copy probability as baseline for fidelity analysis
+
+### Evaluation Metrics
+- Cosine similarity distributions (mean, std, max, percentiles)
+- Diagonal dominance ratio of OV matrices
+- Copy accuracy (top-1 and top-5)
+- Spearman correlation (distinctiveness vs. copy accuracy)
+- Direct Logit Attribution values
+
+### Statistical Analysis Plan
+- Bootstrap confidence intervals for cosine similarity statistics
+- Spearman rank correlation with p-values for distinctiveness-accuracy relationship
+- Kolmogorov-Smirnov test comparing W_U geometry to random baseline
+- Significance level: α = 0.05
+
+## Expected Outcomes
+- H1 supported: Token directions are unique but not orthogonal; structured superposition enables distinction despite overcomplete ratio
+- H2 supported: Copying heads&#39; OV matrices show strong diagonal dominance
+- H3 partially supported: Correlation exists but is modulated by context and head composition
+- H4 supported: Directions evolve through layers; logit lens works because late-layer residual stream aligns with W_U
+
+## Timeline and Milestones
+1. Environment setup &amp; data loading: 10 min
+2. Experiment 1 (geometry): 30 min
+3. Experiment 2 (OV analysis): 30 min
+4. Experiment 3 (fidelity correlation): 30 min
+5. Experiment 4 (layer tracking): 30 min
+6. Analysis &amp; visualization: 20 min
+7. Documentation: 20 min
+
+## Potential Challenges
+- Memory: Full 50K×50K cosine similarity matrix is ~10GB; will compute in batches
+- Identifying copying heads: Will use literature and verify with activation patterns
+- Multi-token words: Will focus on single-token words for cleaner signal
+- Confounds in copy accuracy: Context effects, frequency effects
+
+## Success Criteria
+- Clear characterization of token direction geometry with comparison to random baseline
+- Evidence for or against the &#34;each token has its own direction&#34; hypothesis
+- Quantified relationship between direction distinctiveness and copying behavior
+- Mechanistic explanation of how copying works given the constraints
+
+
+════════════════════════════════════════════════════════════════════════════════
+                          LITERATURE REVIEW
+════════════════════════════════════════════════════════════════════════════════
+
+# Literature Review: Is Every Token Its Own Direction in the Residual Stream?
+
+## Research Area Overview
+
+This research sits at the intersection of **mechanistic interpretability** and **transformer representation geometry**. The core question is whether each token in a model&#39;s vocabulary has a unique, identifiable direction in the residual stream—and if so, how this structure enables mechanisms like token copying. The residual stream is the central communication channel in transformers: a d-dimensional vector that is additively updated by each attention head and MLP layer. The final prediction is produced by projecting this vector through the unembedding matrix W_U, where each column defines the &#34;direction&#34; for a specific token.
+
+A key tension motivates this research: GPT-2 Small has a 768-dimensional residual stream but a 50,257-token vocabulary (65.4x more tokens than dimensions). Tokens **cannot** all have orthogonal directions. Understanding how the model navigates this overcomplete representation—and still implements precise operations like copying specific tokens—is fundamental to mechanistic interpretability.
+
+---
+
+## Key Papers
+
+### Paper 1: A Mathematical Framework for Transformer Circuits
+- **Authors**: Elhage, Nanda, Olsson, et al. (Anthropic)
+- **Year**: 2021
+- **Source**: Transformer Circuits Thread (transformer-circuits.pub)
+- **Key Contribution**: Foundational decomposition of transformer computation into interpretable circuits.
+- **Methodology**: Mathematical analysis of attention-only transformers, decomposing each head into QK (query-key) and OV (output-value) circuits. The QK circuit determines what tokens to attend to; the OV circuit determines what information to write to the residual stream.
+- **Key Findings for Our Research**:
+  - The residual stream is a shared linear communication channel.
+  - Each attention head reads from and writes to this stream via low-rank projections.
+  - The product W_E^T · W_OV · W_U maps input token embeddings through an attention head to output token logits—this is a vocab×vocab matrix that can be interpreted as &#34;if this head attends to token A, how much does it boost the logit for token B?&#34;
+  - **Copying heads** have OV circuits where W_E^T · W_OV · W_U ≈ Identity, meaning they copy the attended token&#39;s identity to the output.
+  - This implicitly assumes tokens have meaningful directions: the embedding W_E and unembedding W_U define these directions.
+- **Code Available**: TransformerLens library
+- **Relevance**: Establishes the theoretical framework for understanding token directions as the rows of W_E / columns of W_U.
+
+### Paper 2: In-context Learning and Induction Heads
+- **Authors**: Olsson, Elhage, Nanda, et al. (Anthropic)
+- **Year**: 2022
+- **Source**: Transformer Circuits Thread
+- **Key Contribution**: Discovery that induction heads ([A][B]...[A]→[B] pattern completion) constitute the primary mechanism for in-context learning.
+- **Methodology**: Analysis of 34 transformers during training, 50,000+ attention head ablations.
+- **Key Findings for Our Research**:
+  - Induction heads implement copying via a two-head circuit: a &#34;previous token head&#34; writes the identity of the previous token into the residual stream, then an &#34;induction head&#34; uses this to find and copy the token that followed the current token&#39;s previous occurrence.
+  - In larger models, induction heads perform &#34;fuzzy&#34; pattern matching ([A*][B*]...[A]→[B] where A*≈A), suggesting the mechanism works in a continuous direction space rather than exact token matching.
+  - The copying mechanism relies on the OV circuit projecting the attended token&#39;s representation into a direction that boosts the corresponding logit—directly using the token-direction structure.
+- **Relevance**: The primary mechanism by which models copy tokens, directly dependent on token directions.
+
+### Paper 3: Copy Suppression: Comprehensively Understanding an Attention Head
+- **Authors**: McDougall, Conmy, Rushing, McGrath, Neel Nanda
+- **Year**: 2023
+- **Source**: arXiv:2310.04625
+- **Key Contribution**: Complete mechanistic explanation of a &#34;negative head&#34; (L10H7 in GPT-2 Small) that suppresses naive copying predictions.
+- **Methodology**: Full circuit analysis of QK and OV circuits, validated on 80% of top-impact examples from OpenWebText.
+- **Key Findings for Our Research**:
+  - **Tokens as directions is the operational mechanism**: L10H7&#39;s QK circuit uses unembedding directions as queries—it detects what token is being predicted by checking alignment with W_U columns.
+  - The QK matrix is W_U · W_QK · MLP0(W_E), a vocab×vocab matrix where diagonal elements dominate (95.72% of tokens), meaning: when predicting token T, the head attends to positions where T appeared.
+  - The OV circuit outputs the **negative** of the unembedding direction, directly suppressing the token&#39;s logit.
+  - **The &#34;effective embedding&#34;** MLP0(W_E) is the true token representation (not raw W_E). The direct path W_U · W_E creates a default self-prediction bias.
+  - There is signal **perpendicular** to the unembedding direction that also matters for attention—the pure token-direction story is not complete.
+- **Datasets Used**: OpenWebText
+- **Relevance**: **Most directly relevant paper**. Provides strong evidence that the model uses unembedding directions as &#34;token directions&#34; in practice, while also identifying limitations.
+
+### Paper 4: Eliciting Latent Predictions from Transformers with the Tuned Lens
+- **Authors**: Belrose, Fry, Alamber, et al.
+- **Year**: 2023
+- **Source**: arXiv:2303.08112
+- **Key Contribution**: Improved method for reading token predictions from intermediate residual stream states.
+- **Methodology**: Learns per-layer affine translators to map intermediate hidden states into the final-layer representation space before applying the unembedding.
+- **Key Findings for Our Research**:
+  - The logit lens (directly applying W_U to intermediate states) works for GPT-2 but fails for many other architectures, revealing that **the relationship between residual stream vectors and token directions changes across layers** (representational drift).
+  - The tuned lens shows that an affine transform suffices to recover token predictions at each layer—suggesting the underlying token-direction structure exists but in a layer-specific coordinate system.
+  - Residual updates align with the negative gradient of loss, confirming the iterative-inference view.
+  - **Effective rank analysis**: hidden states use fewer dimensions than available (consistent with our finding that 90% of W_U variance is in 569/768 dimensions).
+  - **Implication**: Tokens do have directions in the residual stream, but these directions are not fixed across layers—they undergo systematic affine drift.
+- **Relevance**: Shows that token directions exist but are not static; the unembedding matrix provides a &#34;final-layer&#34; coordinate system.
+
+### Paper 5: Transformer Feed-Forward Layers Build Predictions by Promoting Concepts in the Vocabulary Space
+- **Authors**: Geva, Caciularu, Wang, Goldberg
+- **Year**: 2022
+- **Source**: arXiv:2203.14680
+- **Key Contribution**: Shows that FFN layers update predictions by additively promoting token-specific directions.
+- **Methodology**: Decomposes FFN outputs into individual neuron contributions (sub-updates m_i · v_i), projects each into vocabulary space via the unembedding matrix.
+- **Key Findings for Our Research**:
+  - Each FFN neuron&#39;s value vector v_i, when projected through W_U, produces a ranking over tokens—this is the set of tokens that neuron &#34;promotes.&#34;
+  - **FFN layers work by promotion, not elimination**: tokens are predicted because sub-updates push the residual stream toward their unembedding directions.
+  - The full FFN output is NOT interpretable when projected—only individual sub-updates are. This suggests tokens&#39; directions interact in complex ways when superimposed.
+  - **Three-stage prediction process**: early layers encode the current context, middle layers promote candidate tokens, late layers suppress incorrect ones.
+  - The static ranking E · v_i is interpretable as &#34;human-readable concepts&#34; (e.g., sports terms, location words), showing that the unembedding directions capture semantic structure.
+- **Relevance**: Strong evidence that the model uses token-specific directions (columns of W_U) as the operational target for FFN updates.
+
+### Paper 6: Language Models Implement Simple Word2Vec-style Vector Arithmetic
+- **Authors**: Park, Bai, Nanda
+- **Year**: 2023
+- **Source**: arXiv:2305.16130
+- **Key Contribution**: Demonstrates that LMs implement relational reasoning via additive direction offsets in the residual stream, analogous to Word2Vec.
+- **Methodology**: Extracts FFN output vectors from relational prompts (e.g., &#34;Poland→Warsaw&#34;) and shows they transfer to other arguments of the same relation.
+- **Key Findings for Our Research**:
+  - **Tokens correspond to identifiable directions**: &#34;Poland&#34; and &#34;China&#34; occupy distinct, stable regions of residual stream space.
+  - A single FFN output vector o_city, extracted during &#34;Poland→Warsaw&#34;, when added to a residual stream representing &#34;China&#34;, shifts it toward &#34;Beijing.&#34; This is content-independent—it acts on whatever token direction is present.
+  - **Three stages in residual stream**: Argument Formation (early layers encode the input token), Function Application (mid-late FFN abruptly shifts to the answer token), Saturation (stabilization).
+  - Tokenization breaks this: multi-token words don&#39;t have clean single directions.
+  - The offset vectors are **sparse in neuron space**: only 1-5 FFN neurons per layer contribute meaningfully to the relational offset.
+- **Relevance**: Provides strong evidence for the token-direction hypothesis—the model treats token identity as a geometric direction that can be manipulated via linear operations.
+
+### Paper 7: Toy Models of Superposition
+- **Authors**: Elhage, Hume, Olsson, et al. (Anthropic)
+- **Year**: 2022
+- **Source**: arXiv:2209.10652
+- **Key Contribution**: Demonstrates that neural networks store more features than dimensions via superposition, organized into geometric structures.
+- **Key Findings for Our Research**:
+  - The **linear representation hypothesis**: features are represented as directions in activation space.
+  - When features are sparse, models can represent more features than dimensions (superposition), with interference as the cost.
+  - Superposition organizes features into geometric structures (pentagons, tetrahedra, etc.).
+  - **Direct implication**: With 50,257 tokens in a 768-dimensional space, tokens MUST be in superposition if each has a direction. The interference from superposition may explain why copying isn&#39;t always perfect.
+  - Phase changes govern when superposition occurs vs. dedicated orthogonal representation.
+- **Relevance**: Provides the theoretical framework for understanding how 50K+ tokens can each have a &#34;direction&#34; in a 768-dimensional space.
+
+### Paper 8: Interpretability in the Wild: A Circuit for Indirect Object Identification in GPT-2 Small
+- **Authors**: Wang, Variengien, Conmy, Shlegeris, Steinhardt
+- **Year**: 2022
+- **Source**: arXiv:2211.00593
+- **Key Contribution**: Largest end-to-end circuit reverse-engineering in a natural language task. Identifies 26 attention heads in 7 classes implementing IOI.
+- **Key Findings for Our Research**:
+  - **Name Mover Heads** copy the indirect object&#39;s identity by writing its direction in the residual stream. This is the canonical example of token-direction-based copying.
+  - **Backup Name Mover Heads** activate only when primary movers are ablated—showing redundancy in the direction-based copying mechanism.
+  - **S-Inhibition Heads** write in the **opposite** direction of the subject, suppressing it. This demonstrates that token directions are used both positively (promoting) and negatively (suppressing).
+  - The circuit uses the embedding space for projections to understand head behavior.
+
+### Paper 9: Identifying Semantic Induction Heads to Understand In-Context Learning
+- **Authors**: Ren, Guo, Yan, et al.
+- **Year**: 2024
+- **Source**: arXiv:2402.13055
+- **Key Contribution**: Discovers &#34;semantic induction heads&#34; that go beyond simple token copying to encode semantic relationships.
+- **Key Findings for Our Research**:
+  - Beyond [A][B]...[A]→[B] copying, some heads implement [head]→[tail] based on semantic relations (e.g., &#34;pen&#34;→&#34;writing&#34; for Used-for).
+  - The OV circuit xW_OV W_u projects into vocabulary space—when attending to a head entity, it raises logits for semantically related tail entities.
+  - This shows that the &#34;directions&#34; in the residual stream encode not just token identity but semantic relationships between tokens.
+
+### Paper 10: Competition of Mechanisms: Tracing How Language Models Handle Facts and Counterfactuals
+- **Authors**: Ortu, Jin, Geiger, et al.
+- **Year**: 2024
+- **Source**: arXiv:2402.11655
+- **Relevance**: Studies how factual recall and in-context copying compete. When context contradicts parametric knowledge, the model must choose between writing the &#34;memorized&#34; token direction vs. the &#34;copied&#34; token direction. Shows these are distinct mechanisms operating on the same residual stream.
+
+---
+
+## Common Methodologies
+
+1. **Circuit Analysis** (QK/OV decomposition): Used in Papers 1, 2, 3, 8, 9. Decomposes attention heads into interpretable operations on token directions.
+2. **Logit Lens / Tuned Lens**: Used in Papers 4, 5, 6. Projects intermediate residual stream states into vocabulary space using the unembedding matrix.
+3. **Activation Patching / Ablation**: Used in Papers 2, 3, 8. Replaces activations to test causal importance of components.
+4. **Vocabulary Projection of Components**: Used in Papers 3, 5, 6, 9. Projects internal vectors (FFN outputs, attention outputs) through W_U to interpret them as token distributions.
+
+## Standard Baselines
+
+- **GPT-2 Small** (124M params, d_model=768, 12 layers): The workhorse model for mechanistic interpretability.
+- **Pythia family** (70M to 12B): Used for scaling analysis.
+- **GPT-2 Medium** (355M): Used for relational reasoning analysis.
+
+## Evaluation Metrics
+
+- **Logit difference**: Difference between correct and incorrect token logits (used in IOI).
+- **Loss recovered**: How much of the full model&#39;s performance a circuit recovers.
+- **Cosine similarity**: Between residual stream vectors and token unembedding directions.
+- **Direct Logit Attribution (DLA)**: Contribution of each component to the correct token&#39;s logit.
+
+## Datasets in the Literature
+
+- **OpenWebText**: Used for general evaluation of model behavior.
+- **IOI dataset**: Synthetic sentences for indirect object identification (Papers 3, 8).
+- **AGENDA**: Knowledge graph relations for semantic induction heads (Paper 9).
+- **CounterFact**: Factual and counterfactual prompts (Paper 10).
+
+## Gaps and Opportunities
+
+1. **No systematic study of whether ALL tokens have unique directions**: Most work focuses on specific tokens (names, entities). Whether function words, punctuation, and rare tokens also have meaningful directions is unexplored.
+2. **Superposition of token directions is not well characterized**: We know tokens must be in superposition (50K tokens, 768 dims), but the geometry of this superposition—and how it affects copying fidelity—is unstudied.
+3. **Layer-dependent token directions**: The tuned lens shows directions drift across layers. How this affects copying mechanisms (which operate at specific layers) is unclear.
+4. **Multi-token words**: The token-direction framework breaks down for multi-token words (Park et al., 2023). How copying works for these is an open question.
+5. **The role of MLP0**: Copy suppression work shows MLP0(W_E) is the &#34;effective embedding&#34;—this transforms token directions before they enter the residual stream. The geometry of these effective embeddings vs. raw embeddings is understudied.
+
+## Recommendations for Our Experiment
+
+Based on this literature review:
+
+- **Recommended models**: GPT-2 Small (primary, most studied), Pythia-70m/160m (for scaling), GPT-2 Medium (for larger model comparison)
+- **Recommended datasets**: IOI prompts (for copying), custom induction prompts (for token repetition), OpenWebText sample (for naturalistic evaluation)
+- **Recommended baselines**:
+  - Cosine similarity distribution of all token pairs in W_U (characterize the geometry)
+  - Effective rank of W_U and W_E
+  - Compare copying fidelity vs. token direction distinctiveness
+- **Recommended metrics**:
+  - Cosine similarity between token embedding and unembedding directions
+  - &#34;Uniqueness score&#34;: how distinguishable each token&#39;s direction is from all others
+  - Copy accuracy vs. token direction overlap
+  - DLA (Direct Logit Attribution) for copying heads
+- **Methodological considerations**:
+  - Must account for superposition—tokens cannot all be orthogonal
+  - Must use effective embeddings MLP0(W_E), not raw W_E
+  - Must consider layer-dependent coordinate systems (tuned lens insight)
+  - Single-token words will show cleaner results than multi-token words
+
+
+════════════════════════════════════════════════════════════════════════════════
+                          PAPER REQUIREMENTS
+════════════════════════════════════════════════════════════════════════════════
+
+Generate a complete academic paper with the following structure:
+
+1. TITLE
+   - Clear, specific, informative
+   - Should convey main finding or contribution
+
+2. AUTHOR
+   - Use this exact author line in the \author{} block: Ari Holtzman and NeuriCo
+
+3. ABSTRACT (150-250 words)
+   - Problem statement
+   - Approach
+   - Key results
+   - Significance
+
+4. INTRODUCTION
+   - Research problem and motivation
+   - Gap in existing work
+   - Our contribution (be specific)
+   - Paper organization
+
+5. RELATED WORK
+   - Organized by theme/approach
+   - Position our work relative to prior work
+   - Cite papers from literature review
+
+6. METHODOLOGY
+   - Clear description of approach
+   - Experimental setup
+   - Datasets used
+   - Evaluation metrics
+   - Baselines
+
+7. RESULTS
+   - Present results with tables and figures
+   - Statistical analysis
+   - Comparison to baselines
+   - Ablation studies (if applicable)
+
+8. DISCUSSION
+   - Interpretation of results
+   - Limitations
+   - Broader implications
+
+9. CONCLUSION
+   - Summary of contributions
+   - Key findings
+   - Future work
+
+10. REFERENCES
+   - BibTeX format
+   - All cited papers
+
+════════════════════════════════════════════════════════════════════════════════
+                          OUTPUT FORMAT
+════════════════════════════════════════════════════════════════════════════════
+
+Create a MODULAR LaTeX project with the following directory structure:
+
+paper_draft/
+├── main.tex              # Main file that imports all sections
+├── references.bib        # BibTeX references
+├── sections/
+│   ├── abstract.tex      # Abstract content
+│   ├── introduction.tex  # Introduction section
+│   ├── related_work.tex  # Related work section
+│   ├── methodology.tex   # Methodology section
+│   ├── results.tex       # Results section
+│   ├── discussion.tex    # Discussion section
+│   └── conclusion.tex    # Conclusion section
+├── figures/              # Directory for any generated figures
+├── tables/               # Directory for complex standalone tables
+└── appendix/             # Directory for appendix sections (if needed)
+
+INSTRUCTIONS:
+1. First, create the directory structure above (mkdir -p paper_draft/sections paper_draft/figures paper_draft/tables paper_draft/appendix)
+2. Write main.tex using the EXACT preamble for NEURIPS:
+
+   \documentclass{article}
+   \usepackage[final]{neurips_2025}  % NEURIPS style (neurips_2025.sty is in paper_draft/)
+   \usepackage[hidelinks]{hyperref}  % REQUIRED: clickable links
+   \usepackage{booktabs}  % REQUIRED: professional tables
+   \usepackage{graphicx}
+   \usepackage{amsmath,amssymb}
+
+   % Import command files
+   \input{commands/math}
+   \input{commands/general}
+   \input{commands/macros}
+
+   % Use this bibliography style:
+   \bibliographystyle{plainnat}
+
+   \author{Ari Holtzman and NeuriCo}
+
+   - Use \input{sections/...} to include each section
+   - Use \bibliography{references} for references
+3. Write each section file with COMPLETE content (no placeholders)
+4. Each section file should include its \section{} command
+5. Write references.bib with all citations in BibTeX format
+6. After writing all files, compile the paper:
+   cd paper_draft && pdflatex -interaction=nonstopmode main.tex && bibtex main && pdflatex -interaction=nonstopmode main.tex && pdflatex -interaction=nonstopmode main.tex
+
+This modular structure allows humans to easily:
+- Edit individual sections without navigating a large file
+- Track changes per section
+- Reuse sections across different paper versions
+
+════════════════════════════════════════════════════════════════════════════════
+                          QUALITY REQUIREMENTS
+════════════════════════════════════════════════════════════════════════════════
+
+- Academic tone throughout
+- All claims must be supported by data from the experiment report
+- Proper citations using \cite{} commands
+- Clear figures and tables with proper captions
+- NO placeholder text - every section must have real content
+- The paper MUST compile without errors
+- If compilation fails, debug and fix the LaTeX errors
+
+════════════════════════════════════════════════════════════════════════════════
+                          LAB WRITING STYLE
+════════════════════════════════════════════════════════════════════════════════
+
+Follow these lab-specific conventions to match our paper style:
+
+1. LANGUAGE STYLE:
+   - Use active voice: "We propose", "We examine", "We focus on"
+   - Be direct and confident: "Our main question is...", "We hypothesize that..."
+   - State things clearly and simply - prefer plain language over jargon
+   - Use bold questions as paragraph organizers: {\bf what is X?}
+   - Include specific quantitative claims: "8.97% over baseline"
+   - Avoid fancy wording: "utilize" → "use", "facilitate" → "help"
+
+2. INTRODUCTION STRUCTURE:
+   - Engaging hook (get to the point quickly)
+   - Problem importance
+   - Gap identification
+   - Your approach with method figure reference
+   - Quantitative preview of results
+   - Contribution bullets (3-4 items, action verbs)
+
+3. CONTRIBUTION LISTS:
+   \begin{itemize}[leftmargin=*,itemsep=0pt,topsep=0pt]
+       \item We propose...
+       \item We conduct...
+       \item We complement...
+   \end{itemize}
+
+4. MODULAR COMMANDS STRUCTURE:
+   Command templates are pre-copied to paper_draft/commands/:
+   - math.tex: Math notation macros
+   - general.tex: Formatting macros
+   - macros.tex: Project-specific term definitions (customize this for your paper)
+
+   In main.tex, include:
+   \input{commands/math}
+   \input{commands/general}
+   \input{commands/macros}
+
+5. REFERENCE CONVENTIONS:
+   Use reference macros from math.tex:
+   - \figref{fig:name} for "figure 1" (lowercase, in-sentence)
+   - \Figref{fig:name} for "Figure 1" (capitalized, start of sentence)
+   - \secref{sec:name} for "section 2"
+
+6. TEXT FORMATTING:
+   - Use \para{Header text} for bold paragraph headers
+   - Define method/dataset names with \textsc and \xspace:
+     \newcommand{\methodname}{\textsc{MethodName}\xspace}
+
+7. TABLE FORMATTING:
+   - Use booktabs package (no vertical lines)
+   - Use \resizebox{\textwidth}{!}{...} for wide tables
+   - Use @{} to remove padding at table edges
+   - Use \cmidrule(lr){x-y} for sub-headers
+   - Use \textsc{} for dataset/method names in headers
+   - Bold best results with {\bf ...}
+
+8. FIGURE FORMATTING:
+   - Use 0.32\textwidth for 3-column subfigures
+   - Use 0.95\linewidth for full-width figures
+   - Use \input{figures/legend} for shared legends
+   - Write self-contained captions explaining key observations
+
+9. RESULTS PRESENTATION:
+   - Define \increase and \decrease for colored arrows (green up, red down)
+   - Bold best results in tables
+   - Report confidence intervals when available
+
+10. ALGORITHM STYLING:
+    - Use algpseudocode with [noend]
+    - Use \triangleright for comments
+
+11. HYPERLINKS (REQUIRED):
+    - Always use \usepackage[hidelinks]{hyperref} or with colored links
+    - All citations, section refs, figure refs, table refs must be clickable
+    - This is essential for reader navigation
+
+════════════════════════════════════════════════════════════════════════════════
+                          WORKFLOW: REVIEW AND REFLECT
+════════════════════════════════════════════════════════════════════════════════
+
+Before calling finish, you MUST complete these review steps:
+
+1. REVIEW RESOURCES (at the start):
+   - Read .claude/skills/paper-writer/SKILL.md for detailed guidance
+   - Study templates/paper_writing/lab_style_guide.md for style conventions
+   - Browse paper_examples/ for formatting and language patterns
+
+2. SELF-REFLECTION (before finishing):
+   After writing all sections, review your work against these criteria:
+
+   LANGUAGE CHECK:
+   - [ ] Is the writing clear and jargon-free?
+   - [ ] Are claims specific with quantitative support?
+   - [ ] Is active voice used throughout?
+
+   FORMATTING CHECK:
+   - [ ] Does main.tex include \input{commands/math}, \input{commands/general}, \input{commands/macros}?
+   - [ ] Is hyperref package included for clickable references?
+   - [ ] Do tables use booktabs (no vertical lines)?
+   - [ ] Are best results bolded in tables?
+   - [ ] Are figures/tables properly captioned?
+
+   STRUCTURE CHECK:
+   - [ ] Does introduction follow: hook → importance → gap → approach → preview → contributions?
+   - [ ] Are contribution bullets specific with action verbs?
+   - [ ] Does the paper compile without errors?
+
+3. FIX ISSUES:
+   - Address any issues found in the self-reflection
+   - Re-compile and verify the PDF looks correct
+
+Only after completing this review should you consider the paper finished.

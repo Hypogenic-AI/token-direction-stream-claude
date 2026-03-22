@@ -1,0 +1,17 @@
+\section{Introduction}
+\label{sec:introduction}
+
+When a language model copies a name from its context---predicting ``Alice'' in ``Bob gave a drink to \underline{\phantom{Alice}}''---it must select one token out of tens of thousands. How does the model represent which token to select? A natural hypothesis is that each token has a unique \emph{direction} in the residual stream, defined by the columns of the unembedding matrix $\WU$, and that the model ``writes'' this direction into the residual stream when it wants to predict that token.
+
+This hypothesis is implicit in much of the mechanistic interpretability literature. Analyses of induction heads~\citep{olsson2022context}, name mover heads~\citep{wang2022interpretability}, and copy suppression~\citep{mcdougall2023copy} all describe attention heads as projecting token embeddings toward unembedding directions. Yet a basic geometric fact creates tension: GPT-2 Small has 50,257 vocabulary tokens but only 768 residual stream dimensions---a 65$\times$ overcomplete ratio. Tokens \emph{cannot} all have orthogonal directions. The model must rely on superposition~\citep{elhage2022superposition}, and it is unclear whether this superposition is benign enough to support reliable copying.
+
+We provide the first systematic characterization of token directions across the full vocabulary, measuring whether these directions are distinguishable, how copying heads exploit them, and what limits copy fidelity. Our main findings are:
+
+\begin{itemize}[leftmargin=*,itemsep=0pt,topsep=0pt]
+    \item We show that the columns of $\WU$ define \textbf{distinguishable but non-orthogonal} directions for each token, organized in a structured superposition that is significantly different from random packing (KS test $p < 10^{-10}$), with an effective rank of 569--726 dimensions.
+    \item We demonstrate that copying heads \textbf{exploit token directions} through their output-value circuits: attending to token $t$ boosts $t$'s logit, but no single head achieves reliable copying alone---the model requires composition of multiple heads across layers 9--10.
+    \item We find that token direction uniqueness has a \textbf{statistically significant but weak} correlation with copy fidelity (Spearman $r = -0.068$, $p = 0.031$), indicating that the attention mechanism, not direction geometry, is the primary bottleneck.
+    \item We trace the \textbf{layer-wise emergence} of target token directions using the logit lens, showing that the correct token's direction appears abruptly at layer 9 rather than being present throughout, confirming that specific heads actively write token directions into the residual stream.
+\end{itemize}
+
+The rest of this paper is organized as follows. \Secref{sec:related} reviews related work on transformer circuits and token representations. \Secref{sec:method} describes our experimental methodology. \Secref{sec:results} presents results from four experiments probing the token-direction hypothesis. \Secref{sec:discussion} discusses implications and limitations, and \secref{sec:conclusion} concludes.

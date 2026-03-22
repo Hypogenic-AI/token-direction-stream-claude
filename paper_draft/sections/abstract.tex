@@ -1,0 +1,10 @@
+\begin{abstract}
+Transformer language models must select specific tokens from vocabularies far larger than their internal dimensionality---GPT-2 Small maps 50,257 tokens through a 768-dimensional residual stream, a 65$\times$ overcomplete ratio.
+We investigate whether each token has a unique direction in the residual stream and how this geometric structure enables token copying.
+Through four experiments on GPT-2 Small, we find that the columns of the unembedding matrix $\WU$ define distinguishable directions for each token, organized in a structured superposition with heavier tails than random vectors (standard deviation of pairwise cosine similarities $0.071$ vs.\ $0.036$; Kolmogorov--Smirnov $p < 10^{-10}$).
+Copying heads exploit these directions: their output-value circuits project attended tokens toward their own unembedding directions, with the strongest head boosting the attended token's logit by $4.89$ on average.
+However, no single head copies reliably alone---the model achieves $82\%$ accuracy on indirect object identification through multi-head composition across layers~9--10.
+A logit lens analysis reveals that target token directions appear abruptly at layer~9, written by name mover heads, rather than being present throughout processing.
+Token direction uniqueness is statistically correlated with copy fidelity (Spearman $r = -0.068$, $p = 0.031$), but the effect is small: the attention mechanism, not direction geometry, is the primary bottleneck.
+These findings clarify how transformers navigate superposition to implement precise token-level operations.
+\end{abstract}

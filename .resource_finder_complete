@@ -1,0 +1,20 @@
+Resource finding phase completed successfully.
+Timestamp: 2026-03-22T17:45:00+00:00
+Papers downloaded: 23
+Datasets prepared: 3 (model weights via TransformerLens, evaluation prompts, embedding statistics)
+Repositories cloned: 3 (TransformerLens, ARENA 3.0, SAELens)
+
+Key findings from literature review:
+- Tokens DO have directions in the residual stream (unembedding columns W_U[:, i])
+- But 50K tokens in 768 dims means superposition is necessary
+- Copying mechanisms (induction heads, name movers) explicitly use these directions
+- Copy suppression head L10H7 uses W_U directions to detect and suppress tokens
+- Token directions undergo representational drift across layers (tuned lens)
+- FFN layers update predictions by promoting token-specific directions
+- Multi-token words break the clean token-direction correspondence
+
+Recommended experiments:
+1. Token direction geometry (cosine similarity, effective rank, clustering)
+2. Copying fidelity vs direction distinctiveness
+3. Superposition structure via SAEs
+4. Layer-dependent direction analysis

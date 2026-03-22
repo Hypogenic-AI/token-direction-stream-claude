@@ -1,0 +1,26 @@
+\section{Related Work}
+\label{sec:related}
+
+\para{Transformer circuits and mechanistic interpretability.}
+\citet{elhage2021mathematical} introduced the mathematical framework for decomposing transformer computations into interpretable circuits, showing that each attention head can be analyzed through its query-key (QK) and output-value (OV) matrices. This framework treats the residual stream as a shared linear communication channel, where components read from and write to a common vector space. Our work builds on this framework by asking whether the columns of $\WU$ provide a natural coordinate system for that space.
+
+\para{Induction heads and copying.}
+\citet{olsson2022context} discovered that induction heads---which implement the pattern $[A][B]\ldots[A] \rightarrow [B]$---are the primary mechanism for in-context learning. These heads copy tokens by projecting attended representations through their OV circuits toward the corresponding unembedding directions. In larger models, induction heads perform ``fuzzy'' matching, suggesting that the underlying mechanism operates in a continuous direction space rather than through exact token identity. We extend this line of work by systematically measuring how reliably this direction-based copying works across the full vocabulary.
+
+\para{Copy suppression.}
+\citet{mcdougall2023copy} provided a comprehensive mechanistic explanation of copy suppression head L10H7 in GPT-2 Small, showing that it detects what token is being predicted by checking alignment with $\WU$ columns in its QK circuit, then suppresses that token's logit via its OV circuit. Their analysis demonstrates that token directions are operationally used by the model for both promotion and suppression. They also identify the ``effective embedding'' $\text{MLP}_0(\WE)$ as the true token representation, rather than raw $\WE$. Our geometry analysis complements this by characterizing the full distribution of pairwise similarities among token directions.
+
+\para{Indirect object identification.}
+\citet{wang2022interpretability} reverse-engineered the circuit for indirect object identification (\IOI) in GPT-2 Small, identifying 26 attention heads in 7 functional classes. Name mover heads write the indirect object's direction into the residual stream, while S-inhibition heads suppress the subject's direction. We use the \IOI task as one of our primary testbeds for measuring copy fidelity and layer-wise direction emergence.
+
+\para{Token representations and the vocabulary space.}
+\citet{geva2022transformer} showed that feed-forward layers build predictions by promoting token-specific directions: each neuron's value vector, projected through $\WU$, corresponds to an interpretable set of tokens. \citet{park2023word2vec} demonstrated that language models implement relational reasoning via additive direction offsets, with single FFN output vectors shifting the residual stream from one token's direction to another's. These findings support the view that $\WU$ columns serve as the model's operational coordinate system for token identity. \citet{ren2024semantic} extended this to semantic induction heads that map between semantically related token directions, showing the OV circuit projects attended tokens toward related tokens' unembedding directions.
+
+\para{Superposition and overcomplete representations.}
+\citet{elhage2022superposition} formalized how neural networks can represent more features than dimensions through superposition, with interference as the cost. Their toy models show that sparse features are packed into geometric structures (pentagons, tetrahedra) in lower-dimensional spaces. With 50,257 tokens in 768 dimensions, GPT-2 Small's token representations must be in superposition. Our work empirically characterizes this superposition for the specific case of token directions, measuring its consequences for copying.
+
+\para{Logit lens and intermediate predictions.}
+The logit lens~\citep{belrose2023eliciting} applies the unembedding matrix to intermediate residual stream states to read off token predictions at each layer. \citet{belrose2023eliciting} showed that an affine correction (the ``tuned lens'') improves predictions, revealing that token directions undergo systematic drift across layers. We use the logit lens to trace when target token directions emerge during copying, providing a layer-by-layer view of the copying mechanism.
+
+\para{Competition of mechanisms.}
+\citet{ortu2024competition} studied how factual recall and in-context copying compete in the residual stream, showing that these mechanisms write different token directions and the model must resolve the conflict. This work highlights that the residual stream is a contested space where multiple mechanisms push toward different token directions simultaneously.

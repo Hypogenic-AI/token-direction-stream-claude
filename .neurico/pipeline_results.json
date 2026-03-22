@@ -1,0 +1,27 @@
+{
+  "success": true,
+  "stages": {
+    "resource_finder": {
+      "success": true,
+      "completion_marker": "/workspaces/token-direction-stream-claude/.resource_finder_complete",
+      "outputs": {
+        "literature_review": "/workspaces/token-direction-stream-claude/literature_review.md",
+        "resources_catalog": "/workspaces/token-direction-stream-claude/resources.md",
+        "papers_dir": "/workspaces/token-direction-stream-claude/papers",
+        "datasets_dir": "/workspaces/token-direction-stream-claude/datasets",
+        "code_dir": "/workspaces/token-direction-stream-claude/code"
+      },
+      "log_file": "/workspaces/token-direction-stream-claude/logs/resource_finder_claude.log",
+      "transcript_file": "/workspaces/token-direction-stream-claude/logs/resource_finder_claude_transcript.jsonl",
+      "elapsed_time": 1353.6510989665985
+    },
+    "experiment_runner": {
+      "success": true,
+      "return_code": 0,
+      "elapsed_time": 1729.2670888900757,
+      "log_file": "/workspaces/token-direction-stream-claude/logs/execution_claude.log",
+      "transcript_file": "/workspaces/token-direction-stream-claude/logs/execution_claude_transcript.jsonl"
+    }
+  },
+  "work_dir": "/workspaces/token-direction-stream-claude"
+}

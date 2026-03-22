@@ -1,0 +1,167 @@
+{
+  "ioi_prompts": [
+    {
+      "prompt": "When Alice and Iris went to the store, Iris gave a drink to",
+      "expected": "Alice",
+      "subject": "Iris",
+      "template_idx": 0
+    },
+    {
+      "prompt": "When Alice and Iris walked to the park, Iris said hello to",
+      "expected": "Alice",
+      "subject": "Iris",
+      "template_idx": 1
+    },
+    {
+      "prompt": "When Alice and Jack went to the store, Jack gave a drink to",
+      "expected": "Alice",
+      "subject": "Jack",
+      "template_idx": 0
+    },
+    {
+      "prompt": "When Alice and Jack walked to the park, Jack said hello to",
+      "expected": "Alice",
+      "subject": "Jack",
+      "template_idx": 1
+    },
+    {
+      "prompt": "When Alice and Kate went to the store, Kate gave a drink to",
+      "expected": "Alice",
+      "subject": "Kate",
+      "template_idx": 0
+    },
+    {
+      "prompt": "When Alice and Kate walked to the park, Kate said hello to",
+      "expected": "Alice",
+      "subject": "Kate",
+      "template_idx": 1
+    },
+    {
+      "prompt": "When Alice and Leo went to the store, Leo gave a drink to",
+      "expected": "Alice",
+      "subject": "Leo",
+      "template_idx": 0
+    },
+    {
+      "prompt": "When Alice and Leo walked to the park, Leo said hello to",
+      "expected": "Alice",
+      "subject": "Leo",
+      "template_idx": 1
+    },
+    {
+      "prompt": "When Alice and Mary went to the store, Mary gave a drink to",
+      "expected": "Alice",
+      "subject": "Mary",
+      "template_idx": 0
+    },
+    {
+      "prompt": "When Alice and Mary walked to the park, Mary said hello to",
+      "expected": "Alice",
+      "subject": "Mary",
+      "template_idx": 1
+    },
+    {
+      "prompt": "When Alice and John went to the store, John gave a drink to",
+      "expected": "Alice",
+      "subject": "John",
+      "template_idx": 0
+    },
+    {
+      "prompt": "When Alice and John walked to the park, John said hello to",
+      "expected": "Alice",
+      "subject": "John",
+      "template_idx": 1
+    },
+    {
+      "prompt": "When Alice and Sarah went to the store, Sarah gave a drink to",
+      "expected": "Alice",
+      "subject": "Sarah",
+      "template_idx": 0
+    },
+    {
+      "prompt": "When Alice and Sarah walked to the park, Sarah said hello to",
+      "expected": "Alice",
+      "subject": "Sarah",
+      "template_idx": 1
+    },
+    {
+      "prompt": "When Alice and David went to the store, David gave a drink to",
+      "expected": "Alice",
+      "subject": "David",
+      "template_idx": 0
+    },
+    {
+      "prompt": "When Alice and David walked to the park, David said hello to",
+      "expected": "Alice",
+      "subject": "David",
+      "template_idx": 1
+    },
+    {
+      "prompt": "When Bob and Iris went to the store, Iris gave a drink to",
+      "expected": "Bob",
+      "subject": "Iris",
+      "template_idx": 0
+    },
+    {
+      "prompt": "When Bob and Iris walked to the park, Iris said hello to",
+      "expected": "Bob",
+      "subject": "Iris",
+      "template_idx": 1
+    },
+    {
+      "prompt": "When Bob and Jack went to the store, Jack gave a drink to",
+      "expected": "Bob",
+      "subject": "Jack",
+      "template_idx": 0
+    },
+    {
+      "prompt": "When Bob and Jack walked to the park, Jack said hello to",
+      "expected": "Bob",
+      "subject": "Jack",
+      "template_idx": 1
+    }
+  ],
+  "induction_prompts": [
+    {
+      "prompt": "The apple is red. The apple is",
+      "repeated_token": "apple",
+      "type": "simple_repetition"
+    },
+    {
+      "prompt": "The banana is red. The banana is",
+      "repeated_token": "banana",
+      "type": "simple_repetition"
+    },
+    {
+      "prompt": "The castle is red. The castle is",
+      "repeated_token": "castle",
+      "type": "simple_repetition"
+    },
+    {
+      "prompt": "The dragon is red. The dragon is",
+      "repeated_token": "dragon",
+      "type": "simple_repetition"
+    },
+    {
+      "prompt": "The eagle is red. The eagle is",
+      "repeated_token": "eagle",
+      "type": "simple_repetition"
+    },
+    {
+      "prompt": "The forest is red. The forest is",
+      "repeated_token": "forest",
+      "type": "simple_repetition"
+    },
+    {
+      "prompt": "The guitar is red. The guitar is",
+      "repeated_token": "guitar",
+      "type": "simple_repetition"
+    },
+    {
+      "prompt": "The harbor is red. The harbor is",
+      "repeated_token": "harbor",
+      "type": "simple_repetition"
+    }
+  ],
+  "description": "Evaluation prompts for studying token copying and direction mechanisms"
+}

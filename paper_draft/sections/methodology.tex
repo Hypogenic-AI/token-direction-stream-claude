@@ -1,0 +1,49 @@
+\section{Methodology}
+\label{sec:method}
+
+We design four experiments to probe the token-direction hypothesis from complementary angles: the geometry of directions themselves (\secref{sec:exp1}), how copying heads use them (\secref{sec:exp2}), whether geometry predicts copy fidelity (\secref{sec:exp3}), and when directions emerge during processing (\secref{sec:exp4}).
+
+\subsection{Model and Tools}
+
+We study GPT-2 Small~\citep{radford2019language}, a 124M-parameter transformer with $\dmodel = 768$, 12 layers, and 12 attention heads per layer, accessed via TransformerLens~\citep{nanda2023transformerlens}. The vocabulary size is $\dvocab = 50{,}257$. All experiments use a fixed random seed of 42 for reproducibility.
+
+\subsection{Experiment 1: Token Direction Geometry}
+\label{sec:exp1}
+
+We characterize the geometric structure of the unembedding matrix $\WU \in \R^{768 \times 50257}$, whose columns define a direction for each token. We normalize each column to unit length and compute all $\binom{50257}{2} \approx 1.26 \times 10^9$ pairwise cosine similarities. We compare this distribution against a random baseline of 50,257 random unit vectors in $\R^{768}$ using a Kolmogorov--Smirnov test. For each token, we compute a \emph{uniqueness score} defined as $1 - \max_{j \neq i} \cos(\vu_i, \vu_j)$, where $\vu_i$ is the $i$-th column of $\WU$. We also perform singular value decomposition on both $\WU$ and the embedding matrix $\WE$ to measure their effective rank, and compute the per-token cosine similarity between each token's embedding ($\WE$ row) and unembedding ($\WU$ column) direction.
+
+\subsection{Experiment 2: Copying Head OV Circuits}
+\label{sec:exp2}
+
+For each attention head, the OV circuit determines what information is written to the residual stream when the head attends to a particular position. Following \citet{elhage2021mathematical}, we compute the \emph{full OV matrix}:
+\begin{equation}
+    \mM_{\text{OV}} = \WE^\top \cdot \WOV \cdot \WU \in \R^{\dvocab \times \dvocab},
+    \label{eq:ov_matrix}
+\end{equation}
+which answers: ``if this head attends to token $i$, how much does it boost the logit for token $j$?'' A perfect copying head would have $\mM_{\text{OV}} \approx \alpha \mI$ for some scalar $\alpha > 0$, meaning it copies the attended token's identity.
+
+We compute $\mM_{\text{OV}}$ for known copying heads from the literature---name mover heads (\head{9}{9}, \head{9}{6}, \head{10}{0}), induction heads (\head{5}{1}, \head{5}{5}, \head{6}{9}, \head{7}{2}, \head{7}{10}), and the copy suppression head (\head{10}{7})---along with control heads (\head{0}{0}, \head{11}{5}). We measure three properties: (1) mean diagonal value, (2) fraction of tokens where the diagonal is the largest element (rank 1), and (3) diagonal margin (mean diagonal minus mean off-diagonal maximum).
+
+\subsection{Experiment 3: Copying Fidelity vs.\ Direction Distinctiveness}
+\label{sec:exp3}
+
+We test whether tokens with more geometrically distinctive directions are copied more accurately. We construct two evaluation sets:
+
+\para{\IOI prompts.} 200 prompts following the pattern ``When [Name$_1$] and [Name$_2$] went to the store, [Name$_2$] gave a drink to \underline{\phantom{xxx}}'', where the model should predict Name$_1$. Names are drawn from a set of 39 single-token names.
+
+\para{Induction prompts.} 1,000 prompts designed to trigger induction-head copying, with diverse trigger and target token pairs drawn from the 24,366 single-token words in the vocabulary.
+
+For each prompt, we record (1) the rank of the correct token in the model's output distribution, (2) the logit assigned to the correct token, and (3) whether the correct token is in the top 1 or top 5. We then compute Spearman rank correlations between each token's uniqueness score (from Experiment~1) and its copy fidelity, controlling for token frequency by also testing the correlation with token ID.
+
+\subsection{Experiment 4: Layer-wise Direction Tracking}
+\label{sec:exp4}
+
+We apply the logit lens at each layer during copying tasks. For each layer $\ell$, we project the residual stream $\vh^{(\ell)}$ at the final token position through the unembedding matrix:
+\begin{equation}
+    \text{logits}^{(\ell)} = \text{LayerNorm}(\vh^{(\ell)}) \cdot \WU,
+\end{equation}
+and record the rank and logit of the target token. We also compute \emph{direct logit attribution} (\DLA) for each attention head, measuring each head's contribution to the correct token's final logit:
+\begin{equation}
+    \text{DLA}(h) = \left(\text{LayerNorm}\left(\vz_h\right) \cdot \WU\right)_{\text{target}},
+\end{equation}
+where $\vz_h$ is the output of head $h$. We evaluate on both \IOI and induction prompts.

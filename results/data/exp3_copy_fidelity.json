@@ -1,0 +1,40 @@
+{
+  "ioi": {
+    "n_prompts": 200,
+    "overall_top1_accuracy": 0.82,
+    "overall_top5_accuracy": 0.99,
+    "mean_target_rank": 0.445,
+    "spearman_uniqueness_vs_rank": {
+      "r": -0.013254283434028421,
+      "p": 0.8522274262361256
+    },
+    "pointbiserial_uniqueness_vs_correct": {
+      "r": 0.0420846029453114,
+      "p": 0.554052929020331
+    },
+    "aggregated_spearman": {
+      "r": 0.08357437686307954,
+      "p": 0.6129779052685999
+    },
+    "n_unique_tokens": 39
+  },
+  "induction": {
+    "n_prompts": 500,
+    "overall_top1_accuracy": 0.21,
+    "overall_top5_accuracy": 0.418,
+    "mean_target_rank": 368.176,
+    "spearman_uniqueness_vs_rank": {
+      "r": NaN,
+      "p": NaN
+    },
+    "pointbiserial_uniqueness_vs_correct": {
+      "r": NaN,
+      "p": NaN
+    },
+    "aggregated_spearman": {
+      "r": NaN,
+      "p": NaN
+    },
+    "n_unique_tokens": 1
+  }
+}
